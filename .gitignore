@@ -1,0 +1,13 @@
+# Secrets & environment files
+.env
+*.env
+!.env.example
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
