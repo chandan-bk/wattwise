@@ -8,6 +8,16 @@ import {
   Zap,
   ShieldAlert,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+} from 'recharts';
 
 const SEVERITY_STYLES = {
   critical: 'bg-red-500/15 text-red-400 border-red-500/40',
@@ -40,6 +50,21 @@ export default function AlertsView({
     if (filter === 'resolved') return a.resolved;
     return true;
   });
+
+  const timelineData = [...(alerts || [])]
+    .slice(0, 15)
+    .reverse()
+    .map((a) => ({
+      time: new Date(a.timestamp).toLocaleString('en-IN', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      lossINR: a.estimatedLossINR || 0,
+      type: a.type,
+      severity: a.severity,
+    }));
 
   return (
     <div className="space-y-6">
@@ -93,6 +118,48 @@ export default function AlertsView({
           </div>
         </div>
       </div>
+
+      {/* Anomaly Wastage Timeline */}
+      {timelineData.length > 0 && (
+        <div className="p-5 rounded-xl bg-[#111827] border border-slate-800">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-white">Anomaly Wastage Timeline (Est. ₹ Loss)</h3>
+            <span className="text-[11px] font-mono text-slate-400">Latest {timelineData.length} events</span>
+          </div>
+          <div className="h-44 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={timelineData} margin={{ top: 6, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
+                <XAxis dataKey="time" tick={{ fill: '#94A3B8', fontSize: 10 }} />
+                <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} unit=" ₹" />
+                <Tooltip
+                  formatter={(v, _name, props) => [`₹${v} (${props.payload.type})`, 'Est. Loss']}
+                  contentStyle={{
+                    backgroundColor: '#090D16',
+                    borderColor: '#334155',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar dataKey="lossINR" radius={[4, 4, 0, 0]} barSize={28}>
+                  {timelineData.map((entry, idx) => (
+                    <Cell
+                      key={idx}
+                      fill={
+                        entry.severity === 'critical'
+                          ? '#EF4444'
+                          : entry.severity === 'high'
+                          ? '#F59E0B'
+                          : '#06B6D4'
+                      }
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       {/* Filter tabs */}
       <div className="flex items-center gap-2">

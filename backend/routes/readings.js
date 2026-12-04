@@ -12,6 +12,51 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
+function serializeReadingsCsv(readings) {
+  const header = 'timestamp,zoneId,mode,power_kW,reactive_kVAR,voltage_V,current_A,powerFactor,energy_kWh';
+  const rows = readings.map((r) =>
+    [
+      new Date(r.timestamp).toISOString(),
+      String(r.metadata?.zoneId || ''),
+      r.metadata?.mode || 'home',
+      r.power_kW,
+      r.reactive_kVAR,
+      r.voltage_V,
+      r.current_A,
+      r.powerFactor,
+      r.energy_kWh,
+    ].join(',')
+  );
+  return [header, ...rows].join('\n');
+}
+
+router.get('/export-csv', requireAuth, async (req, res) => {
+  try {
+    const mode = req.query.mode || req.user.activeMode || 'home';
+    const hours = Math.min(720, Math.max(1, Number(req.query.hours) || 72));
+    const since = new Date(Date.now() - hours * 3600 * 1000);
+
+    const readings = await Reading.find({
+      'metadata.userId': req.user._id,
+      'metadata.mode': mode,
+      timestamp: { $gte: since },
+    })
+      .sort({ timestamp: 1 })
+      .limit(2000)
+      .lean();
+
+    const csvText = serializeReadingsCsv(readings);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="wattwise_${mode}_readings_${new Date().toISOString().slice(0, 10)}.csv"`
+    );
+    return res.send(csvText);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/', requireAuth, async (req, res) => {
   try {
     const mode = req.query.mode || req.user.activeMode || 'home';
@@ -160,5 +205,7 @@ router.post('/upload-csv', requireAuth, upload.single('file'), async (req, res) 
     return res.status(500).json({ error: err.message });
   }
 });
+
+router.serializeReadingsCsv = serializeReadingsCsv;
 
 module.exports = router;

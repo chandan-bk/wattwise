@@ -8,6 +8,8 @@ import {
   Gauge,
   RotateCcw,
   Upload,
+  Download,
+  FileSpreadsheet,
   Radio,
 } from 'lucide-react';
 import { readingsApi } from '../services/api';
@@ -50,6 +52,47 @@ export default function DemoControlDrawer({
     } finally {
       setBusy(false);
       e.target.value = '';
+    }
+  };
+
+  const handleDownloadSampleCsv = () => {
+    const now = Date.now();
+    const lines = ['timestamp,power_kW,voltage_V,current_A,powerFactor,reactive_kVAR,energy_kWh'];
+    for (let i = 24; i >= 1; i -= 1) {
+      const ts = new Date(now - i * 3600 * 1000).toISOString();
+      const base = mode === 'institution' ? 6.4 : 1.35;
+      const p = Number((base + Math.sin(i / 3) * (mode === 'institution' ? 2.1 : 0.65)).toFixed(3));
+      const pf = i === 3 ? 0.81 : 0.94;
+      const v = 230.2;
+      const q = Number((p * Math.tan(Math.acos(pf))).toFixed(3));
+      const a = Number(((p * 1000) / (v * pf)).toFixed(2));
+      lines.push(`${ts},${p},${v},${a},${pf},${q},${p}`);
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `wattwise_sample_${mode}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportReadingsCsv = async () => {
+    setBusy(true);
+    setUploadStatus('Exporting CSV...');
+    try {
+      const blob = await readingsApi.exportCsv(mode, 72);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `wattwise_${mode}_readings.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setUploadStatus('Exported 72h CSV');
+    } catch (err) {
+      setUploadStatus('CSV export failed');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -142,8 +185,26 @@ export default function DemoControlDrawer({
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {uploadStatus && <span className="text-xs font-mono text-cyan-400">{uploadStatus}</span>}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDownloadSampleCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111827] border border-slate-700 text-slate-300 hover:text-white text-xs font-medium transition"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              Sample CSV
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleExportReadingsCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111827] border border-slate-700 text-slate-300 hover:text-white text-xs font-medium transition"
+            >
+              <Download className="w-3.5 h-3.5 text-cyan-400" />
+              Export 72h CSV
+            </button>
             <input
               ref={fileRef}
               type="file"

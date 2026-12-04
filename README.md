@@ -79,6 +79,14 @@ npm install
 npm run dev
 ```
 
+### One-Command Windows Launcher
+
+Once dependencies are installed and `.env` files are configured, launch all three services together from `wattwise/`:
+
+```powershell
+.\start-wattwise.ps1
+```
+
 Open `http://localhost:5173` in your browser and sign in with the pre-filled demo credentials (`demo@wattwise.in` / `wattwise123`) or register a new account.
 
 ---

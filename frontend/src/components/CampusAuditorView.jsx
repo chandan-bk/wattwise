@@ -14,6 +14,7 @@ const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export default function CampusAuditorView({
   mode,
   zones,
+  liveTick,
   onSwitchMode,
   onUpdateZone,
   onCreateZone,
@@ -220,15 +221,22 @@ export default function CampusAuditorView({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {bZones.map((z) => {
               const m = z.metrics || {};
-              const ghost = m.ghostLoadActive || m.afterHoursCount48h > 0;
+              const isTickingThisZone = liveTick && String(liveTick.zoneId) === String(z._id);
+              const liveDrawKW = isTickingThisZone ? liveTick.power_kW : (m.latestPowerKW ?? 0);
+              const liveZonePF = isTickingThisZone ? liveTick.powerFactor : (m.avgPF ?? 0.94);
+              const ghostActive =
+                mode === 'institution' && m.isCurrentlyOutsideHours && liveDrawKW > 1.0;
+              const ghost = ghostActive || m.afterHoursCount48h > 0;
               const isEditing = editingId === z._id;
 
               return (
                 <div
                   key={z._id}
                   className={`p-5 rounded-xl bg-[#111827] border transition ${
-                    m.ghostLoadActive
+                    ghostActive
                       ? 'border-red-500/60 bg-red-500/5'
+                      : isTickingThisZone
+                      ? 'border-emerald-500/60'
                       : ghost
                       ? 'border-amber-500/40'
                       : 'border-slate-800'
@@ -236,13 +244,21 @@ export default function CampusAuditorView({
                 >
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
-                      <h4 className="text-base font-semibold text-white">{z.zoneName}</h4>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-base font-semibold text-white">{z.zoneName}</h4>
+                        {isTickingThisZone && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-mono">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                            TICK
+                          </span>
+                        )}
+                      </div>
                       <span className="text-xs text-slate-400">
                         {z.zoneType} • Rated {z.ratedCapacityKW} kW
                       </span>
                     </div>
 
-                    {m.ghostLoadActive ? (
+                    {ghostActive ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-mono">
                         <Ghost className="w-3.5 h-3.5" />
                         After-Hours Ghost Load
@@ -264,20 +280,20 @@ export default function CampusAuditorView({
                   <div className="grid grid-cols-3 gap-3 p-3 rounded-lg bg-[#090D16] border border-slate-800/80 mb-3 text-xs">
                     <div>
                       <span className="text-slate-500 block">Live Draw</span>
-                      <span className="font-mono font-bold text-white">{m.latestPowerKW ?? 0} kW</span>
+                      <span className="font-mono font-bold text-white">{Number(liveDrawKW).toFixed(2)} kW</span>
                     </div>
                     <div>
                       <span className="text-slate-500 block">MTD Usage</span>
                       <span className="font-mono font-bold text-cyan-400">{m.mtdKWh ?? 0} kWh</span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Avg PF</span>
+                      <span className="text-slate-500 block">{isTickingThisZone ? 'Live PF' : 'Avg PF'}</span>
                       <span
                         className={`font-mono font-bold ${
-                          (m.avgPF || 0.94) < 0.9 ? 'text-red-400' : 'text-emerald-400'
+                          Number(liveZonePF) < 0.9 ? 'text-red-400' : 'text-emerald-400'
                         }`}
                       >
-                        {m.avgPF ?? 0.94}
+                        {Number(liveZonePF).toFixed(3)}
                       </span>
                     </div>
                   </div>

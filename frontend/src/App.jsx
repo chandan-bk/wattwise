@@ -12,6 +12,7 @@ import {
   Bell,
   Menu,
   X,
+  Settings,
 } from 'lucide-react';
 import {
   SOCKET_URL,
@@ -28,6 +29,7 @@ import AlertsView from './components/AlertsView';
 import CampusAuditorView from './components/CampusAuditorView';
 import WhatIfView from './components/WhatIfView';
 import DemoControlDrawer from './components/DemoControlDrawer';
+import SettingsModal from './components/SettingsModal';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview Dashboard', icon: LayoutDashboard },
@@ -54,6 +56,8 @@ export default function App() {
   const [scanningAlerts, setScanningAlerts] = useState(false);
 
   const [liveTick, setLiveTick] = useState(null);
+  const [liveHistory, setLiveHistory] = useState([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [simStatus, setSimStatus] = useState({ enabled: true, intervalMs: 3000, faultMode: 'normal' });
   const [lastEventMsg, setLastEventMsg] = useState('');
   const [toastAlert, setToastAlert] = useState(null);
@@ -109,53 +113,91 @@ export default function App() {
     }
   }, [user?.id, user?.activeMode, loadWorkspaceData]);
 
-  // Connect Socket.IO once authenticated
+  const applyTickPacket = useCallback(
+    (packet) => {
+      if (!packet || packet.mode !== mode) return;
+      setLiveTick(packet);
+      setLiveHistory((prev) => [
+        ...prev.slice(-29),
+        {
+          time: new Date(packet.timestamp).toLocaleTimeString('en-IN', {
+            hour12: false,
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          }),
+          power_kW: packet.power_kW,
+          powerFactor: packet.powerFactor,
+          zoneName: packet.zoneName,
+        },
+      ]);
+      setLastEventMsg(
+        `[${new Date(packet.timestamp).toLocaleTimeString()}] ${packet.zoneName}: ${packet.power_kW} kW • PF ${packet.powerFactor}`
+      );
+    },
+    [mode]
+  );
+
+  const applyIncomingAlert = useCallback(
+    (newAlert) => {
+      if (!newAlert || newAlert.mode !== mode) return;
+      setAlerts((prev) => (prev.some((a) => a._id === newAlert._id) ? prev : [newAlert, ...prev]));
+      setAlertSummary((prev) => ({
+        ...prev,
+        unresolved: (prev.unresolved || 0) + 1,
+        totalUnresolvedLossINR: Number(
+          ((prev.totalUnresolvedLossINR || 0) + (newAlert.estimatedLossINR || 0)).toFixed(2)
+        ),
+      }));
+      setToastAlert(newAlert);
+      setTimeout(() => setToastAlert(null), 6000);
+    },
+    [mode]
+  );
+
+  // Connect Socket.IO (local) OR 3s serverless tick polling (Vercel) once authenticated
   useEffect(() => {
     if (!user) return undefined;
-    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
 
-    socket.on('meter:tick', (packet) => {
-      if (packet.mode === user.activeMode) {
-        setLiveTick(packet);
-        setLastEventMsg(
-          `[${new Date(packet.timestamp).toLocaleTimeString()}] ${packet.zoneName}: ${packet.power_kW} kW • PF ${packet.powerFactor}`
-        );
-      }
-    });
+    if (SOCKET_URL) {
+      const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+      socket.on('meter:tick', applyTickPacket);
+      socket.on('alert:new', applyIncomingAlert);
+      socket.on('simulator:status', (status) => setSimStatus(status));
+      return () => socket.disconnect();
+    }
 
-    socket.on('alert:new', (newAlert) => {
-      if (newAlert && newAlert.mode === user.activeMode) {
-        setAlerts((prev) => [newAlert, ...prev]);
-        setAlertSummary((prev) => ({
-          ...prev,
-          unresolved: (prev.unresolved || 0) + 1,
-          totalUnresolvedLossINR: Number(
-            ((prev.totalUnresolvedLossINR || 0) + (newAlert.estimatedLossINR || 0)).toFixed(2)
-          ),
-        }));
-        setToastAlert(newAlert);
-        setTimeout(() => setToastAlert(null), 6000);
-      }
-    });
+    if (!simStatus?.enabled) return undefined;
+    const pollTimer = setInterval(() => {
+      simulatorApi
+        .trigger('tick', user.activeMode)
+        .then((res) => {
+          if (res?.reading) applyTickPacket(res.reading);
+          if (res?.alert) applyIncomingAlert(res.alert);
+          if (res?.status) setSimStatus(res.status);
+        })
+        .catch(() => {});
+    }, simStatus.intervalMs || 3000);
 
-    socket.on('simulator:status', (status) => {
-      setSimStatus(status);
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [user?.id, user?.activeMode]);
+    return () => clearInterval(pollTimer);
+  }, [user?.id, user?.activeMode, simStatus?.enabled, simStatus?.intervalMs, applyTickPacket, applyIncomingAlert]);
 
   const handleSwitchMode = async (nextMode) => {
     if (nextMode === mode) return;
     try {
       const res = await authApi.switchMode(nextMode);
       setLiveTick(null);
+      setLiveHistory([]);
       setUser(res.user);
     } catch (err) {
       console.error('Mode switch failed:', err);
     }
+  };
+
+  const handleSaveSettings = async (payload) => {
+    const res = await authApi.updateSettings(payload);
+    setUser(res.user);
+    await loadWorkspaceData(res.user.activeMode);
   };
 
   const handleRunScan = async () => {
@@ -339,6 +381,15 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="p-2 rounded-lg bg-[#111827] border border-slate-800 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-400 transition"
+              title="Tariff & Budget Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveView('alerts')}
               className="relative p-2 rounded-lg bg-[#111827] border border-slate-800 text-slate-300 hover:border-slate-700"
               title="Open Anomaly Alerts"
@@ -362,6 +413,15 @@ export default function App() {
             </div>
             <button
               type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="p-2 rounded-lg bg-[#111827] border border-slate-800 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-400 transition"
+              title="Tariff & Budget Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveView('alerts')}
               className="px-3 py-1 rounded bg-red-500 text-white text-[11px] font-semibold shrink-0"
             >
@@ -372,7 +432,12 @@ export default function App() {
 
         <main className="flex-1 p-5 max-w-[1600px] w-full mx-auto">
           {activeView === 'overview' && (
-            <OverviewView summary={summary} liveTick={liveTick} loading={loadingDash} />
+            <OverviewView
+              summary={summary}
+              liveTick={liveTick}
+              liveHistory={liveHistory}
+              loading={loadingDash}
+            />
           )}
           {activeView === 'nilm' && (
             <NilmView
@@ -396,6 +461,7 @@ export default function App() {
             <CampusAuditorView
               mode={mode}
               zones={zones}
+              liveTick={liveTick}
               onSwitchMode={handleSwitchMode}
               onUpdateZone={handleUpdateZone}
               onCreateZone={handleCreateZone}
@@ -407,6 +473,15 @@ export default function App() {
         </main>
       </div>
 
+      {/* Tariff & Budget Settings Modal */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        user={user}
+        mode={mode}
+        onSave={handleSaveSettings}
+      />
+
       {/* Pinned Presentation Demo Control Drawer */}
       <DemoControlDrawer
         simStatus={simStatus}
@@ -416,16 +491,21 @@ export default function App() {
         onInjectSpike={() =>
           simulatorApi.injectSpike(mode).then((res) => {
             if (res.status) setSimStatus(res.status);
+            if (!SOCKET_URL && res.reading) applyTickPacket(res.reading);
+            if (!SOCKET_URL && res.alert) applyIncomingAlert(res.alert);
           })
         }
         onInjectPfDrop={() =>
           simulatorApi.injectPfDrop(mode).then((res) => {
             if (res.status) setSimStatus(res.status);
+            if (!SOCKET_URL && res.reading) applyTickPacket(res.reading);
+            if (!SOCKET_URL && res.alert) applyIncomingAlert(res.alert);
           })
         }
         onReset={() =>
           simulatorApi.reset(mode).then((res) => {
             if (res.status) setSimStatus(res.status);
+            if (!SOCKET_URL && res.reading) applyTickPacket(res.reading);
             loadWorkspaceData(mode);
           })
         }

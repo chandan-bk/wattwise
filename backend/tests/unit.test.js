@@ -10,6 +10,7 @@ const {
 } = require('../utils/tariffCalculator');
 const { createApp } = require('../server');
 const meterSimulator = require('../simulators/meterSimulator');
+const readingsRouter = require('../routes/readings');
 
 const BESCOM_DOMESTIC = {
   state: 'Karnataka',
@@ -107,4 +108,23 @@ test('Express app health endpoint and auth guard respond properly', async () => 
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('CSV serializer produces valid downloadable header and telemetry rows', () => {
+  const csvOut = readingsRouter.serializeReadingsCsv([
+    {
+      timestamp: '2026-12-04T04:30:00.000Z',
+      metadata: { zoneId: '65f000000000000000000001', mode: 'home' },
+      power_kW: 1.45,
+      reactive_kVAR: 0.42,
+      voltage_V: 230.5,
+      current_A: 6.72,
+      powerFactor: 0.94,
+      energy_kWh: 1.45,
+    },
+  ]);
+  const lines = csvOut.split('\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].startsWith('timestamp,zoneId,mode,power_kW'));
+  assert.ok(lines[1].includes('2026-12-04T04:30:00.000Z,65f000000000000000000001,home,1.45'));
 });

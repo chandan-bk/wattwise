@@ -1,7 +1,16 @@
 import axios from 'axios';
 
-export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_BASE;
+export const isLocalhost =
+  typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+export const API_BASE =
+  import.meta.env.VITE_API_URL !== undefined
+    ? import.meta.env.VITE_API_URL
+    : isLocalhost
+    ? 'http://localhost:5000'
+    : '';
+
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (isLocalhost ? API_BASE : '');
 
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
@@ -63,6 +72,13 @@ export const readingsApi = {
       })
       .then((r) => r.data);
   },
+  exportCsv: (mode, hours = 72) =>
+    api
+      .get('/readings/export-csv', {
+        params: { mode, hours },
+        responseType: 'blob',
+      })
+      .then((r) => r.data),
 };
 
 export const simulatorApi = {

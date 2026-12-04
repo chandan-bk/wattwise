@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 const { Server } = require('socket.io');
 
+const mongoose = require('mongoose');
 const { connectDB } = require('./config/db');
 const meterSimulator = require('./simulators/meterSimulator');
 
@@ -24,6 +25,18 @@ function createApp() {
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', service: 'wattwise-backend', timestamp: new Date().toISOString() });
+  });
+
+  // Ensure MongoDB connection on serverless cold starts (Vercel Functions)
+  app.use(async (req, res, next) => {
+    if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
+      try {
+        await connectDB();
+      } catch (err) {
+        return next(err);
+      }
+    }
+    return next();
   });
 
   app.use('/api/auth', authRoutes);
@@ -75,4 +88,8 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, startServer };
+const serverlessApp = createApp();
+serverlessApp.createApp = createApp;
+serverlessApp.startServer = startServer;
+
+module.exports = serverlessApp;

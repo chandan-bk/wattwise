@@ -49,7 +49,7 @@ async function getModeConsumptionContext(user, mode) {
       },
       {
         $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp', timezone: 'Asia/Kolkata' } },
           kWh: { $sum: '$energy_kWh' },
           avgPowerKW: { $avg: '$power_kW' },
           avgPF: { $avg: '$powerFactor' },
@@ -190,7 +190,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       {
         $group: {
           _id: {
-            $dateToString: { format: '%Y-%m-%d %H:00', date: '$timestamp' },
+            $dateToString: { format: '%Y-%m-%d %H:00', date: '$timestamp', timezone: 'Asia/Kolkata' },
           },
           actual_kWh: { $sum: '$energy_kWh' },
           avgPowerKW: { $avg: '$power_kW' },
@@ -237,6 +237,7 @@ router.get('/summary', requireAuth, async (req, res) => {
       predicted_kWh: f.predicted_kWh,
       lower_kWh: f.lower_kWh,
       upper_kWh: f.upper_kWh,
+      confidenceBand: [f.lower_kWh, f.upper_kWh],
     }));
 
     return res.json({

@@ -1,10 +1,10 @@
 const axios = require('axios');
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
+const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 
 const http = axios.create({
   baseURL: ML_SERVICE_URL,
-  timeout: 8000,
+  timeout: 15000,
 });
 
 async function predictUsage(payload) {

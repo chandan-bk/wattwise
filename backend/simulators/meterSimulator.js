@@ -211,6 +211,9 @@ class MeterSimulator {
     if (!ctx) return null;
 
     const { user, mode, zones, tariff } = ctx;
+    if (user.simulatorFaultMode) {
+      this.faultMode = user.simulatorFaultMode;
+    }
     const now = new Date();
     const zone = zones[Math.floor(Math.random() * zones.length)];
     const metrics = this.computeBaselineReading(mode, zone, now);
@@ -247,18 +250,21 @@ class MeterSimulator {
 
   async injectSpike(userId, mode) {
     this.faultMode = 'spike';
+    if (userId) await User.findByIdAndUpdate(userId, { simulatorFaultMode: 'spike' }).catch(() => {});
     this.broadcastStatus();
     return this.tick({ explicitUserId: userId, explicitMode: mode, forceAlert: true });
   }
 
   async injectPfDrop(userId, mode) {
     this.faultMode = 'pf_drop';
+    if (userId) await User.findByIdAndUpdate(userId, { simulatorFaultMode: 'pf_drop' }).catch(() => {});
     this.broadcastStatus();
     return this.tick({ explicitUserId: userId, explicitMode: mode, forceAlert: true });
   }
 
   async reset(userId, mode) {
     this.faultMode = 'normal';
+    if (userId) await User.findByIdAndUpdate(userId, { simulatorFaultMode: 'normal' }).catch(() => {});
     this.broadcastStatus();
     return this.tick({ explicitUserId: userId, explicitMode: mode, forceAlert: false });
   }

@@ -9,6 +9,8 @@ const userSchema = new mongoose.Schema(
     activeMode: { type: String, enum: ['home', 'institution'], default: 'home' },
     monthlyBudgetINR: { type: Number, default: 3500 },
     stateTariffId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tariff', default: null },
+    simulatorEnabled: { type: Boolean, default: true },
+    simulatorFaultMode: { type: String, enum: ['normal', 'spike', 'pf_drop'], default: 'normal' },
   },
   { timestamps: true }
 );

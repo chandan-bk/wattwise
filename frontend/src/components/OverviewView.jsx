@@ -19,6 +19,7 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  ReferenceLine,
 } from 'recharts';
 
 function EfficiencyGauge({ score = 80 }) {
@@ -53,8 +54,8 @@ function EfficiencyGauge({ score = 80 }) {
   );
 }
 
-export default function OverviewView({ summary, liveTick, loading }) {
-  const [chartTab, setChartTab] = useState('forecast'); // 'forecast' | 'hourly'
+export default function OverviewView({ summary, liveTick, liveHistory = [], loading }) {
+  const [chartTab, setChartTab] = useState('forecast'); // 'forecast' | 'hourly' | 'live'
 
   if (loading && !summary) {
     return (
@@ -80,8 +81,13 @@ export default function OverviewView({ summary, liveTick, loading }) {
   const budgetPct = Math.min(100, Math.round((projectedBill / Math.max(1, budgetINR)) * 100));
 
   const cliff = summary?.slabCliff || {};
+  const slabBreakdown = summary?.projectedBill?.slabBreakdown || [];
   const chartData =
-    chartTab === 'forecast' ? summary?.loadCurveDaily || [] : summary?.hourlyCurve24h || [];
+    chartTab === 'forecast'
+      ? summary?.loadCurveDaily || []
+      : chartTab === 'hourly'
+      ? summary?.hourlyCurve24h || []
+      : liveHistory;
 
   return (
     <div className="space-y-6">
@@ -247,6 +253,21 @@ export default function OverviewView({ summary, liveTick, loading }) {
               </div>
             </div>
           )}
+
+          {slabBreakdown.length > 0 && (
+            <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2 text-[11px] font-mono">
+              <span className="text-slate-400">Projected Slabs:</span>
+              {slabBreakdown.map((sb) => (
+                <span
+                  key={sb.range}
+                  className="px-2 py-0.5 rounded bg-[#090D16] border border-slate-800 text-slate-300"
+                >
+                  {sb.range}u: {sb.units} kWh @ ₹{sb.ratePerUnitINR} ={' '}
+                  <strong className="text-emerald-400">₹{sb.costINR}</strong>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="p-5 rounded-xl bg-[#111827] border border-slate-800 flex items-center gap-5">
@@ -304,7 +325,17 @@ export default function OverviewView({ summary, liveTick, loading }) {
                 chartTab === 'hourly' ? 'bg-cyan-500/20 text-cyan-400' : 'text-slate-400 hover:text-white'
               }`}
             >
-              24h Hourly Profile
+              24h Hourly (IST)
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartTab('live')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition inline-flex items-center gap-1.5 ${
+                chartTab === 'live' ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Live 3s Stream ({liveHistory.length})
             </button>
           </div>
         </div>
@@ -337,6 +368,15 @@ export default function OverviewView({ summary, liveTick, loading }) {
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Area
                   type="monotone"
+                  dataKey="confidenceBand"
+                  name="ML Confidence Range"
+                  stroke="none"
+                  fill="#06B6D4"
+                  fillOpacity={0.14}
+                  connectNulls={false}
+                />
+                <Area
+                  type="monotone"
                   dataKey="actual_kWh"
                   name="Actual kWh"
                   stroke="#10B981"
@@ -354,7 +394,7 @@ export default function OverviewView({ summary, liveTick, loading }) {
                   dot={{ r: 3, fill: '#06B6D4' }}
                 />
               </ComposedChart>
-            ) : (
+            ) : chartTab === 'hourly' ? (
               <ComposedChart data={chartData} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="hourlyFill" x1="0" y1="0" x2="0" y2="1">
@@ -389,6 +429,60 @@ export default function OverviewView({ summary, liveTick, loading }) {
                   stroke="#F59E0B"
                   strokeWidth={2}
                   dot={false}
+                />
+              </ComposedChart>
+            ) : (
+              <ComposedChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="liveFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
+                <XAxis dataKey="time" tick={{ fill: '#94A3B8', fontSize: 11 }} />
+                <YAxis yAxisId="left" tick={{ fill: '#94A3B8', fontSize: 11 }} unit=" kW" />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  domain={[0.7, 1.0]}
+                  tick={{ fill: '#94A3B8', fontSize: 11 }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#090D16',
+                    borderColor: '#334155',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <ReferenceLine
+                  yAxisId="right"
+                  y={0.9}
+                  stroke="#EF4444"
+                  strokeDasharray="4 4"
+                  label={{ value: 'PF 0.90 Limit', fill: '#EF4444', fontSize: 10, position: 'insideTopRight' }}
+                />
+                <Area
+                  yAxisId="left"
+                  type="monotone"
+                  dataKey="power_kW"
+                  name="Live Power (kW)"
+                  stroke="#10B981"
+                  strokeWidth={2.5}
+                  fill="url(#liveFill)"
+                  isAnimationActive={false}
+                />
+                <Line
+                  yAxisId="right"
+                  type="monotone"
+                  dataKey="powerFactor"
+                  name="Power Factor"
+                  stroke="#F59E0B"
+                  strokeWidth={2}
+                  dot={{ r: 2.5, fill: '#F59E0B' }}
+                  isAnimationActive={false}
                 />
               </ComposedChart>
             )}
